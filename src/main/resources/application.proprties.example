@@ -6,9 +6,9 @@ sf.channels.account-cdc = /data/AccountChangeEvent
 sf.channels.contact-cdc = /data/ContactChangeEvent
 sf.channels.event-num-req = 5
 
-spring.datasource.url = jdbc:mysql://localhost:3306/sf_db
-spring.datasource.username = root
-spring.datasource.password = root
+spring.datasource.url = ${DB_URL:jdbc:mysql://localhost:3306/sf_db}
+spring.datasource.username = ${DB_USERNAME:root}
+spring.datasource.password = ${DB_PASSWORD:root}
 spring.jpa.hibernate.ddl-auto = update
 
 #slaesforce grpc pub sub channel connections
@@ -31,3 +31,5 @@ spring.rabbitmq.username=guest
 spring.rabbitmq.password=guest
 
 spring.rabbitmq.template.retry.enabled=true
+
+management.endpoints.web.exposure.include=beans,health,mappings,env,info,metrics

@@ -1,0 +1,35 @@
+services:
+  mysql:
+    image: mysql:latest
+    ports:
+      - "3306:3306"
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: sf_db
+    volumes:
+      - mysql-data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD","mysqladmin","ping","-h","localhost"]
+  rabbitmq:
+    image: rabbitmq:management
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+  sfsync:
+#    image: us-south1-docker.pkg.dev/sf-sync-512901/spring-boot-repo/sf-sync:1.0
+    image: sf-sync:1.0
+    ports:
+      - "8080:8080"
+    environment:
+      MYSQL_DB_URL: jdbc:mysql://mysql:3306/sf_db
+      MYSQL_DB_USERNAME: root
+      MYSQL_DB_PASSWORD: root
+      RABBITMQ_HOST: rabbitmq
+    depends_on:
+      mysql:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_started
+
+volumes:
+  mysql-data:
