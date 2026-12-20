@@ -20,6 +20,7 @@ import org.apache.avro.io.DecoderFactory;
 import org.hibernate.exception.JDBCConnectionException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.retry.annotation.Retryable;
 import org.springframework.scheduling.TaskScheduler;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
@@ -27,6 +28,8 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskScheduler;
 import java.io.IOException;
 import java.time.Instant;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.TimeUnit;
 
 @Data
@@ -38,18 +41,22 @@ public class SfGrpcListener implements StreamObserver<FetchResponse> {
     private final SfGrpcClient sfGrpcClient;
     private final ErrorLogService errorLogService;
     private final DlqService dlqService;
-    private final ThreadPoolTaskScheduler threadPoolTaskScheduler;
+//    private final ThreadPoolTaskScheduler threadPoolTaskScheduler;
+    private final Executor delayedExecutor;
+    private final VirtualThreadTaskExecutor virtualThreadTaskExecutor;
     private enum ChangeType { CREATE, UPDATE, DELETE };
 
     private final String topicName;
     private final int numRequested;
     private ByteString lastReplayId;
 
-    public SfGrpcListener(ThreadPoolTaskScheduler threadPoolTaskScheduler,ErrorLogService errorLogService, SfGrpcClient sfGrpcClient, Map<String, CdcHandler> cdcHandlerMap, String topicName, int numRequested, DlqService dlqService) {
-        this.cdcHandlerMap.putAll(cdcHandlerMap);
+    // public SfGrpcListener(delayedExecutor ThreadPoolTaskScheduler threadPoolTaskScheduler,ErrorLogService errorLogService, SfGrpcClient sfGrpcClient, Map<String, CdcHandler> cdcHandlerMap, String topicName, int numRequested, DlqService dlqService) {
+    public SfGrpcListener(Executor delayedExecutor, VirtualThreadTaskExecutor virtualThreadTaskExecutor, ErrorLogService errorLogService, SfGrpcClient sfGrpcClient, Map<String, CdcHandler> cdcHandlerMap, String topicName, int numRequested, DlqService dlqService) {this.cdcHandlerMap.putAll(cdcHandlerMap);
         this.sfGrpcClient = sfGrpcClient;
         this.errorLogService = errorLogService;
-        this.threadPoolTaskScheduler = threadPoolTaskScheduler;
+//        this.threadPoolTaskScheduler = threadPoolTaskScheduler;
+        this.delayedExecutor = delayedExecutor;
+        this.virtualThreadTaskExecutor = virtualThreadTaskExecutor;
         this.topicName = topicName;
         this.numRequested = numRequested;
         this.dlqService = dlqService;
@@ -318,6 +325,8 @@ public class SfGrpcListener implements StreamObserver<FetchResponse> {
     public void restartSubsrciptionWithDelay(Long delay){
         sfGrpcClient.retryCdcStateIncerement(topicName, numRequested);
         delay =delay != null ? delay : 60;
-        threadPoolTaskScheduler.schedule( this::restartSubsrciption, Instant.now().plusSeconds(delay));
+//        threadPoolTaskScheduler.schedule( this::restartSubsrciption, Instant.now().plusSeconds(delay));
+        Executor dynamicDelayedExecutor = CompletableFuture.delayedExecutor(delay, TimeUnit.SECONDS, virtualThreadTaskExecutor);
+        CompletableFuture.runAsync(() -> { restartSubsrciption();}, dynamicDelayedExecutor);
     }
 }

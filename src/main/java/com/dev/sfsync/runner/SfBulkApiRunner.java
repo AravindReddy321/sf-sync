@@ -56,8 +56,7 @@ public class SfBulkApiRunner implements CommandLineRunner {
 
     @Override
     public void run(String... args) throws Exception {
-
-
+        /* bulk api runner invoking flow moved from here to /bulkApi/syncCasesDelta path
         String accountQueryWithWhereCond = getAccountSelectStatement() + " WHERE " + buildAccountLastModDateCondition();
         logger.info("accountQueryWithWhereCond {}", accountQueryWithWhereCond);
 
@@ -74,6 +73,7 @@ public class SfBulkApiRunner implements CommandLineRunner {
         sfBulkApiClient.submitBulkQuery(accountQueryWithWhereCond,"Account");
 
         invokeCaseBulkJob();
+         */
     }
 
     public void invokeCaseBulkJob(){

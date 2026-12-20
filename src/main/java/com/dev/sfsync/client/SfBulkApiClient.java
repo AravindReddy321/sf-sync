@@ -9,6 +9,7 @@ import org.springframework.batch.core.job.parameters.JobParameters;
 import org.springframework.batch.core.job.parameters.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobOperator;
 import org.springframework.batch.core.launch.support.TaskExecutorJobOperator;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.ApplicationContext;
 import org.springframework.core.io.Resource;
 import org.springframework.core.task.TaskExecutor;
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
 import java.util.concurrent.ThreadPoolExecutor;
 
 @Component
@@ -41,10 +43,12 @@ public class SfBulkApiClient {
     private final TaskExecutorJobOperator taskExecutorJobOperator;
     private final Job accountsSyncBatchJob;
     private final Job casesSyncBatchJob;
-    private final ThreadPoolTaskScheduler threadPoolTaskScheduler;
-    private final TaskExecutor taskExecutor;
+//    private final ThreadPoolTaskScheduler threadPoolTaskScheduler;
+//    private final TaskExecutor taskExecutor;
+    private final Executor delayedExecutor;
 
-    public SfBulkApiClient(String sfUriBean, String accessTokenBean, SfSyncClient sfSyncClient, ApplicationContext applicationContext, JobOperator jobOperator, TaskExecutorJobOperator taskExecutorJobOperator, Job accountsSyncBatchJob, Job casesSyncBatchJob, ThreadPoolTaskScheduler threadPoolTaskScheduler, ThreadPoolTaskExecutor threadPoolTaskExecutor) {
+    // public SfBulkApiClient(String sfUriBean, String accessTokenBean, SfSyncClient sfSyncClient, ApplicationContext applicationContext, JobOperator jobOperator, TaskExecutorJobOperator taskExecutorJobOperator, Job accountsSyncBatchJob, Job casesSyncBatchJob, ThreadPoolTaskScheduler threadPoolTaskScheduler, ThreadPoolTaskExecutor threadPoolTaskExecutor, @Qualifier("delayedExecutor")) {
+    public SfBulkApiClient(String sfUriBean, String accessTokenBean, SfSyncClient sfSyncClient, ApplicationContext applicationContext, JobOperator jobOperator, TaskExecutorJobOperator taskExecutorJobOperator, Job accountsSyncBatchJob, Job casesSyncBatchJob, Executor delayedExecutor) {
         this.salesforceBaseEndpoint = sfUriBean;
         this.accessToken = accessTokenBean;
         this.sfSyncClient = sfSyncClient;
@@ -53,8 +57,9 @@ public class SfBulkApiClient {
         this.taskExecutorJobOperator = taskExecutorJobOperator;
         this.accountsSyncBatchJob = accountsSyncBatchJob;
         this.casesSyncBatchJob = casesSyncBatchJob;
-        this.threadPoolTaskScheduler = threadPoolTaskScheduler;
-        this.taskExecutor = threadPoolTaskExecutor;
+//        this.threadPoolTaskScheduler = threadPoolTaskScheduler;
+//        this.taskExecutor = threadPoolTaskExecutor;
+        this.delayedExecutor = delayedExecutor;
 
     }
 
@@ -100,10 +105,10 @@ public class SfBulkApiClient {
         String jobStatus = getBulkJobStatus(bulkJobId);
         logger.info("jobStatus {}", jobStatus);
         if(IN_PROGRESS_STATUS.equalsIgnoreCase(jobStatus) || UPLOAD_COMPLETE_STATUS.equalsIgnoreCase(jobStatus)){
-            threadPoolTaskScheduler.schedule(()->{
+            CompletableFuture.runAsync( () -> {
                 logger.info("scheduling job {}",bulkJobId);
                 processBulkJobResults(bulkJobId, sfObjectName);
-            },  Instant.now().plusSeconds(2));
+            }, delayedExecutor );
         }else if(JOB_COMPLETE_STATUS.equalsIgnoreCase(jobStatus)){
                 getBulkJobResults(bulkJobId, sfObjectName);
         } else{

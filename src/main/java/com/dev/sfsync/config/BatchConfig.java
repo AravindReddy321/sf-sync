@@ -9,10 +9,13 @@ import org.springframework.batch.core.job.JobExecution;
 import org.springframework.batch.core.launch.support.TaskExecutorJobOperator;
 import org.springframework.batch.core.listener.JobExecutionListener;
 import org.springframework.batch.core.repository.JobRepository;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.io.Resource;
+import org.springframework.core.task.SimpleAsyncTaskExecutor;
 import org.springframework.core.task.TaskExecutor;
+import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 
 import java.lang.reflect.RecordComponent;
@@ -46,10 +49,12 @@ public class BatchConfig {
     }
 
     @Bean
-    public TaskExecutorJobOperator taskExecutorJobOperator(JobRepository jobRepository, JobRegistry jobRegistry , ThreadPoolTaskExecutor threadPoolTaskExecutor) {
+    //public TaskExecutorJobOperator taskExecutorJobOperator(JobRepository jobRepository, JobRegistry jobRegistry , ThreadPoolTaskExecutor threadPoolTaskExecutor) {
+    //public TaskExecutorJobOperator taskExecutorJobOperator(JobRepository jobRepository, JobRegistry jobRegistry , @Qualifier("applicationTaskExecutor") SimpleAsyncTaskExecutor simpleAsyncTaskExecutor) {
+    public TaskExecutorJobOperator taskExecutorJobOperator(JobRepository jobRepository, JobRegistry jobRegistry , VirtualThreadTaskExecutor virtualThreadTaskExecutor) {
         TaskExecutorJobOperator taskExecutorJobOperator = new TaskExecutorJobOperator();
         taskExecutorJobOperator.setJobRepository(jobRepository);
-        taskExecutorJobOperator.setTaskExecutor(threadPoolTaskExecutor);
+        taskExecutorJobOperator.setTaskExecutor(virtualThreadTaskExecutor);
         taskExecutorJobOperator.setJobRegistry(jobRegistry);
         return taskExecutorJobOperator;
     }

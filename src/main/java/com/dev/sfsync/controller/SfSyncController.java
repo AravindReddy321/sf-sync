@@ -4,15 +4,18 @@ import com.dev.sfsync.client.SfSyncClient;
 import com.dev.sfsync.dto.AccountDto;
 import com.dev.sfsync.dto.SfQueryResponseWrapper;
 import com.dev.sfsync.exception.SfSyncException;
+import com.dev.sfsync.runner.SfBulkApiRunner;
 import com.dev.sfsync.service.SfSyncService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ResponseEntity;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import org.springframework.util.LinkedMultiValueMap;
 import org.springframework.util.MultiValueMap;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -28,6 +31,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 
 @RestController
 public class SfSyncController {
@@ -37,6 +41,9 @@ public class SfSyncController {
     private final RestClient restClient;
     private final SfSyncService sfSyncService;
     private final SfSyncClient sfSyncClient;
+    private final SfBulkApiRunner sfBulkApiRunner;
+//    private final ThreadPoolTaskExecutor threadPoolTaskExecutor;
+    private final VirtualThreadTaskExecutor virtualThreadTaskExecutor;
 
     private final String salesforceEndpoint;
     private final String clientId;
@@ -48,21 +55,25 @@ public class SfSyncController {
     public SfSyncController(RestClient restClient,
                             SfSyncService sfSyncService,
                             SfSyncClient sfSyncClient,
+                            SfBulkApiRunner sfBulkApiRunner,
+//                            ThreadPoolTaskExecutor threadPoolTaskExecutor,
+                            VirtualThreadTaskExecutor virtualThreadTaskExecutor,
                             @Value("${sf.uri}") String salesforceEndpoint,
                             @Value("${sf.clientid}") String clientId,
                             @Value("${sf.clientsecret}") String clientSecret){
         this.restClient = restClient;
         this.sfSyncService =sfSyncService;
         this.sfSyncClient = sfSyncClient;
+        this.sfBulkApiRunner = sfBulkApiRunner;
+//        this.threadPoolTaskExecutor = threadPoolTaskExecutor;
+        this.virtualThreadTaskExecutor = virtualThreadTaskExecutor;
         this.salesforceEndpoint = salesforceEndpoint;
         this.clientId = clientId;
         this.clientSecret = clientSecret;
     }
 
     @GetMapping(path = "/public")
-    public String getHello(){
-        return "hello world";
-    }
+    public String getHello(){ return "hello world"+"\n"+"use /bulkApi/syncCasesDelta to submit bulk job to sync cases"; }
 
     public void setAccessToken(){
         if(this.accessToken == null || Instant.now().plusSeconds(60).isAfter(expirationTime)){
@@ -130,6 +141,15 @@ public class SfSyncController {
         sfSyncService.syncAccounts(sfQueryResponseWrapper.records());
         String response = String.format("Success. lastSyncTime: %s. No of records synced: %d",lastSyncTime, sfQueryResponseWrapper.records().size());
         return new ResponseEntity<String>(response , HttpStatus.OK);
+    }
+
+    @GetMapping("/bulkApi/syncCasesDelta")
+    public void syncCasesDelta(){
+        CompletableFuture.runAsync(
+                () -> { sfBulkApiRunner.invokeCaseBulkJob();}
+//                ,threadPoolTaskExecutor
+                ,virtualThreadTaskExecutor
+        ).whenComplete((r, e) -> {});
     }
 
 

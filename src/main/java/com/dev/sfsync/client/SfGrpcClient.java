@@ -21,6 +21,7 @@ import org.apache.avro.io.BinaryDecoder;
 import org.apache.avro.io.DecoderFactory;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.core.task.VirtualThreadTaskExecutor;
 import org.springframework.retry.annotation.Backoff;
 import org.springframework.retry.annotation.Recover;
 import org.springframework.retry.annotation.Retryable;
@@ -30,6 +31,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executor;
 
 
 @Component
@@ -42,7 +44,9 @@ public class SfGrpcClient {
 
     private final SfSyncService sfSyncService;
     private final ErrorLogService errorLogService;
-    private final ThreadPoolTaskScheduler threadPoolTaskScheduler;
+//    private final ThreadPoolTaskScheduler threadPoolTaskScheduler;
+    private final Executor delayedExecutor;
+    private final VirtualThreadTaskExecutor virtualThreadTaskExecutor;
     private final DlqService dlqService;
     private final ObjectMapper objectMapper;
 
@@ -58,11 +62,13 @@ public class SfGrpcClient {
     private ConcurrentHashMap<String, RetryCdcState> retryCdcStateMap = new ConcurrentHashMap<>();
 
 
-    public SfGrpcClient(ThreadPoolTaskScheduler threadPoolTaskScheduler, ErrorLogService errorLogService, SfSyncService sfSyncService, ObjectMapper objectMapper, PubSubGrpc.PubSubStub asyncStubAuthenticated, PubSubGrpc.PubSubBlockingStub blockingStubAuthenticated, Map<String, CdcHandler> cdcHandlerMap, DlqService dlqService){
-
+    //public SfGrpcClient(ThreadPoolTaskScheduler threadPoolTaskScheduler, ErrorLogService errorLogService, SfSyncService sfSyncService, ObjectMapper objectMapper, PubSubGrpc.PubSubStub asyncStubAuthenticated, PubSubGrpc.PubSubBlockingStub blockingStubAuthenticated, Map<String, CdcHandler> cdcHandlerMap, DlqService dlqService){
+    public SfGrpcClient(Executor delayedExecutor, VirtualThreadTaskExecutor virtualThreadTaskExecutor, ErrorLogService errorLogService, SfSyncService sfSyncService, ObjectMapper objectMapper, PubSubGrpc.PubSubStub asyncStubAuthenticated, PubSubGrpc.PubSubBlockingStub blockingStubAuthenticated, Map<String, CdcHandler> cdcHandlerMap, DlqService dlqService){
         this.sfSyncService = sfSyncService;
         this.errorLogService = errorLogService;
-        this.threadPoolTaskScheduler = threadPoolTaskScheduler;
+//        this.threadPoolTaskScheduler = threadPoolTaskScheduler;
+        this.delayedExecutor = delayedExecutor;
+        this.virtualThreadTaskExecutor = virtualThreadTaskExecutor;
         this.dlqService =dlqService;
         this.objectMapper = objectMapper;
         this.cdcHandlerMap =cdcHandlerMap;
@@ -174,7 +180,7 @@ public class SfGrpcClient {
             logger.info("asyncStubAuthenticated: {}",asyncStubAuthenticated);
             logger.info("blockingStubAuthenticated: {}",blockingStubAuthenticated);
 
-            StreamObserver<FetchRequest> fetchRequestStreamObserver = asyncStubAuthenticated.subscribe(new SfGrpcListener(threadPoolTaskScheduler, errorLogService,this, cdcHandlerMap, topicName, numRequested,dlqService));
+            StreamObserver<FetchRequest> fetchRequestStreamObserver = asyncStubAuthenticated.subscribe(new SfGrpcListener(delayedExecutor, virtualThreadTaskExecutor, errorLogService,this, cdcHandlerMap, topicName, numRequested,dlqService));
             fetchRequestStreamObserverMap.put(topicName, fetchRequestStreamObserver);
             retryCdcStateMap.computeIfAbsent(topicName, t-> getDefaultRetryCdcState(numRequested));
             fetchRequestStreamObserver.onNext(buildFetchRequest(topicName, numRequested, replayId));

@@ -5,7 +5,7 @@
 - near-real-time Account change processing through the Salesforce Pub/Sub API
 - Account and Case backfills through Salesforce Bulk API 2.0 and Spring Batch
 
-The project combines event-driven synchronization for ongoing changes with chunk-based batch processing for larger datasets.
+The project uses CDC for ongoing Account changes and Bulk API with Spring Batch for larger Account and Case backfill jobs.
 
 ## Architecture
 
@@ -41,10 +41,10 @@ Bulk synchronization is started through the application startup runner. The Bulk
 - Salesforce Pub/Sub API integration over gRPC
 - Avro decoding for Salesforce CDC payloads
 - Account create, update, and delete event handling
-- bounded restart attempts for transient gRPC `UNAVAILABLE` errors
+- up to three restart attempts for transient gRPC `UNAVAILABLE` errors
 - Salesforce Bulk API 2.0 query creation and asynchronous status polling
-- Spring Batch CSV readers, processors, and JDBC batch writers
-- Account and Case bulk-import job definitions
+- Spring Batch CSV readers, item processors, and JDBC batch writers
+- Spring Batch jobs for Account and Case imports
 - MySQL persistence using Spring Data JPA and JDBC
 - database error logging for failed records
 - RabbitMQ routing for CDC records that require manual recovery
@@ -53,10 +53,10 @@ Bulk synchronization is started through the application startup runner. The Bulk
 
 The application separates failures by type:
 
-- Transient gRPC availability failures use a bounded restart flow.
+- Transient gRPC availability failures use a restart flow with a retry limit.
 - Unexpected stream completion triggers a delayed restart attempt.
 - Database connectivity and transaction failures can be retried.
-- Data-integrity failures are recorded separately because retrying unchanged invalid data is unlikely to succeed.
+- Data-integrity failures are recorded separately since retrying unchanged invalid data is unlikely to succeed.
 - CDC records that cannot be safely processed can be routed to RabbitMQ for later manual review and replay.
 
 ## Technology stack
@@ -107,11 +107,3 @@ Start MySQL and RabbitMQ, and then run:
 ```bash
 ./gradlew bootRun
 ```
-
-## Roadmap
-
-- enable the CDC subscription from the application startup flow
-- handle failed, aborted, and timed-out Salesforce Bulk API jobs explicitly
-- verify and harden Account and Case batch persistence behavior
-- add automated tests for CDC handling, retry behavior, and batch processing
-- provide Docker Compose setup for MySQL and RabbitMQ
